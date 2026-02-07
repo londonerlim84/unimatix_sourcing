@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}시장조사 - 키워드 발굴{% endblock %}
+
+{% block content %}
+<hgroup>
+    <h2>키워드 발굴</h2>
+    <p>네이버 쇼핑 카테고리별 인기 키워드를 수집하고 TOP 50을 선정합니다.</p>
+</hgroup>
+
+<!-- 조사 시작 버튼 -->
+<div id="control-area">
+    <button id="btn-start" onclick="startResearch()">조사 시작</button>
+</div>
+
+<!-- 진행 상태 -->
+<div id="progress-area" class="progress-box" style="display:none;">
+    <h3 id="progress-step">준비 중...</h3>
+    <progress id="progress-bar" value="0" max="100"></progress>
+    <p id="progress-message"></p>
+</div>
+
+<!-- 결과 테이블 -->
+<div id="result-area" style="display:none;">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem;">
+        <h3 style="margin:0;">TOP <span id="result-count">0</span> 키워드</h3>
+        <button class="btn-copy outline" onclick="copyTableTSV()">
+            📋 구글시트 복사
+        </button>
+    </div>
+    <figure>
+    <table id="result-table" role="grid">
+        <thead>
+            <tr>
+                <th onclick="sortTable(0)">#</th>
+                <th onclick="sortTable(1)">키워드</th>
+                <th onclick="sortTable(2)">카테고리</th>
+                <th onclick="sortTable(3)" class="number">PC 검색수</th>
+                <th onclick="sortTable(4)" class="number">모바일 검색수</th>
+                <th onclick="sortTable(5)" class="number">총 검색수</th>
+                <th onclick="sortTable(6)" class="number">상품수</th>
+                <th onclick="sortTable(7)">경쟁강도</th>
+                <th onclick="sortTable(8)" class="number">기회점수</th>
+            </tr>
+        </thead>
+        <tbody id="result-body"></tbody>
+    </table>
+    </figure>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let pollTimer = null;
+
+function startResearch() {
+    document.getElementById('btn-start').disabled = true;
+    document.getElementById('btn-start').setAttribute('aria-busy', 'true');
+    document.getElementById('progress-area').style.display = 'block';
+    document.getElementById('result-area').style.display = 'none';
+
+    fetch('/research/start', { method: 'POST' })
+        .then(r => r.json())
+        .then(() => {
+            pollTimer = setInterval(pollProgress, 2000);
+        })
+        .catch(err => {
+            document.getElementById('progress-message').textContent = '오류: ' + err;
+            document.getElementById('btn-start').disabled = false;
+            document.getElementById('btn-start').removeAttribute('aria-busy');
+        });
+}
+
+function pollProgress() {
+    fetch('/research/progress')
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('progress-step').textContent = data.step || '진행 중...';
+            document.getElementById('progress-message').textContent = data.message || '';
+
+            if (data.total > 0) {
+                const pct = Math.round((data.current / data.total) * 100);
+                document.getElementById('progress-bar').value = pct;
+            }
+
+            if (data.status === 'done') {
+                clearInterval(pollTimer);
+                renderResults(data.results);
+                document.getElementById('progress-area').style.display = 'none';
+                document.getElementById('btn-start').disabled = false;
+                document.getElementById('btn-start').removeAttribute('aria-busy');
+            } else if (data.status === 'error') {
+                clearInterval(pollTimer);
+                document.getElementById('progress-step').textContent = '오류 발생';
+                document.getElementById('btn-start').disabled = false;
+                document.getElementById('btn-start').removeAttribute('aria-busy');
+            }
+        });
+}
+
+function renderResults(results) {
+    const tbody = document.getElementById('result-body');
+    tbody.innerHTML = '';
+    document.getElementById('result-count').textContent = results.length;
+
+    results.forEach((r, i) => {
+        const tr = document.createElement('tr');
+        const compBadge = getCompBadge(r.competition);
+        tr.innerHTML = `
+            <td>${i + 1}</td>
+            <td>${esc(r.keyword)}</td>
+            <td>${esc(r.category)}</td>
+            <td class="number">${fmt(r.monthly_search_pc)}</td>
+            <td class="number">${fmt(r.monthly_search_mobile)}</td>
+            <td class="number">${fmt(r.total_search)}</td>
+            <td class="number">${fmt(r.product_count)}</td>
+            <td>${compBadge}</td>
+            <td class="number">${r.opportunity_score}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    document.getElementById('result-area').style.display = 'block';
+}
+
+function getCompBadge(comp) {
+    if (comp === '높음') return '<span class="badge badge-high">높음</span>';
+    if (comp === '중간') return '<span class="badge badge-mid">중간</span>';
+    if (comp === '낮음') return '<span class="badge badge-low">낮음</span>';
+    return '<span class="badge badge-mid">' + esc(comp || '-') + '</span>';
+}
+
+function fmt(n) {
+    return Number(n).toLocaleString('ko-KR');
+}
+
+function esc(s) {
+    const d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+}
+
+// 테이블 정렬
+let sortDir = {};
+function sortTable(colIdx) {
+    const tbody = document.getElementById('result-body');
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    const dir = sortDir[colIdx] === 'asc' ? 'desc' : 'asc';
+    sortDir[colIdx] = dir;
+
+    rows.sort((a, b) => {
+        let va = a.cells[colIdx].textContent.trim();
+        let vb = b.cells[colIdx].textContent.trim();
+        // 숫자 비교 시도
+        const na = parseFloat(va.replace(/,/g, ''));
+        const nb = parseFloat(vb.replace(/,/g, ''));
+        if (!isNaN(na) && !isNaN(nb)) {
+            return dir === 'asc' ? na - nb : nb - na;
+        }
+        return dir === 'asc' ? va.localeCompare(vb) : vb.localeCompare(va);
+    });
+
+    rows.forEach(r => tbody.appendChild(r));
+}
+</script>
+{% endblock %}

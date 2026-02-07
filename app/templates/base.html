@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}유니매틱스 소싱{% endblock %}</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+    <style>
+        :root {
+            --pico-font-size: 14px;
+        }
+        body { padding-top: 1rem; }
+        nav { margin-bottom: 1rem; }
+        .container { max-width: 1200px; }
+        table { font-size: 0.85rem; }
+        th { white-space: nowrap; cursor: pointer; user-select: none; }
+        th:hover { background: var(--pico-primary-hover-background); }
+        td { white-space: nowrap; }
+        .number { text-align: right; font-variant-numeric: tabular-nums; }
+        .badge {
+            display: inline-block; padding: 2px 8px; border-radius: 4px;
+            font-size: 0.75rem; font-weight: 600;
+        }
+        .badge-high { background: #fee2e2; color: #991b1b; }
+        .badge-mid { background: #fef3c7; color: #92400e; }
+        .badge-low { background: #d1fae5; color: #065f46; }
+        .progress-box {
+            border: 1px solid var(--pico-muted-border-color);
+            border-radius: 8px; padding: 1.5rem; margin: 2rem 0;
+            text-align: center;
+        }
+        .progress-box h3 { margin-bottom: 0.5rem; }
+        .btn-copy {
+            cursor: pointer; margin-left: 0.5rem;
+            font-size: 0.85rem;
+        }
+        #toast {
+            position: fixed; bottom: 2rem; right: 2rem;
+            background: var(--pico-primary-background);
+            color: white; padding: 0.75rem 1.5rem;
+            border-radius: 8px; display: none; z-index: 9999;
+        }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <nav class="container">
+        <ul>
+            <li><strong>유니매틱스 소싱</strong></li>
+        </ul>
+        <ul>
+            <li><a href="/research" class="contrast">시장조사</a></li>
+        </ul>
+    </nav>
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+    <div id="toast"></div>
+    <script src="/static/clipboard.js"></script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>
